@@ -1,6 +1,0 @@
-#!/Users/soutapalliashokkumar/Desktop/srm/1_2/Agentic_AI/Assignment_06/venv/bin/python3.11
-import sys
-from fastapi.cli import main
-if __name__ == '__main__':
-    sys.argv[0] = sys.argv[0].removesuffix('.exe')
-    sys.exit(main())
