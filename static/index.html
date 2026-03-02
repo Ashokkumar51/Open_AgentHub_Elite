@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>OpenAgentHub - Elite AI Platform</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: "Segoe UI", sans-serif;
+            background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+            color: white;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .glass {
+            backdrop-filter: blur(20px);
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+
+        .chat-section {
+            flex: 2;
+            display: flex;
+            flex-direction: column;
+            padding: 25px;
+            margin: 20px;
+        }
+
+        .chat-box {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px;
+            margin-bottom: 15px;
+        }
+
+        .message {
+            padding: 12px 15px;
+            margin-bottom: 12px;
+            border-radius: 12px;
+            max-width: 80%;
+            line-height: 1.5;
+            animation: fadeIn 0.3s ease-in;
+        }
+
+        .user {
+            background: rgba(255,255,255,0.15);
+            align-self: flex-end;
+        }
+
+        .ai {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+        }
+
+        .input-area {
+            display: flex;
+        }
+
+        textarea {
+            flex: 1;
+            padding: 12px;
+            border-radius: 10px;
+            border: none;
+            resize: none;
+            font-size: 15px;
+            outline: none;
+        }
+
+        button {
+            padding: 12px 20px;
+            margin-left: 10px;
+            border-radius: 10px;
+            border: none;
+            cursor: pointer;
+            background: linear-gradient(135deg, #00c6ff, #0072ff);
+            color: white;
+            font-weight: bold;
+        }
+
+        button:hover {
+            opacity: 0.85;
+        }
+
+        .leaderboard {
+            flex: 1;
+            padding: 25px;
+            margin: 20px;
+            overflow-y: auto;
+        }
+
+        .leaderboard h2 {
+            margin-top: 0;
+            color: #00e0ff;
+        }
+
+        .agent-card {
+            padding: 12px;
+            margin-bottom: 12px;
+            border-radius: 12px;
+            background: rgba(255,255,255,0.1);
+            transition: transform 0.2s ease;
+        }
+
+        .agent-card:hover {
+            transform: scale(1.03);
+        }
+
+        .meta {
+            font-size: 13px;
+            color: #d1d5db;
+        }
+
+        h1 {
+            margin: 0 0 15px 0;
+            font-size: 24px;
+            background: linear-gradient(90deg, #00c6ff, #764ba2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+<div class="chat-section glass">
+    <h1>🚀 OpenAgentHub Elite</h1>
+
+    <div id="chatBox" class="chat-box"></div>
+
+    <div class="input-area">
+        <textarea id="queryInput" placeholder="Ask the AI anything..."></textarea>
+        <button onclick="sendQuery()">Send</button>
+    </div>
+</div>
+
+<div class="leaderboard glass">
+    <h2>🏆 Live Performance Ranking</h2>
+    <div id="leaderboardList"></div>
+
+    <h2 style="margin-top:30px;">📊 Performance Analytics</h2>
+
+    <canvas id="scoreChart"></canvas>
+    <h2>💰 Cost Analytics</h2>
+<canvas id="costChart"></canvas>
+<h2>⚡ Latency Analytics</h2>
+<canvas id="latencyChart"></canvas>
+    <canvas id="latencyChart" style="margin-top:20px;"></canvas>
+</div>
+
+<script>
+async function sendQuery() {
+
+    const query = document.getElementById("queryInput").value;
+    if (!query) return;
+
+    addMessage(query, "user");
+    document.getElementById("queryInput").value = "";
+
+    const response = await fetch("/query?query=" + encodeURIComponent(query), {
+        method: "POST"
+    });
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+
+    let aiMessage = "";
+
+    // Create empty AI message bubble
+    const aiDiv = addMessage("", "ai");
+
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value);
+        aiMessage += chunk;
+
+        aiDiv.innerText = aiMessage;
+    }
+
+    loadLeaderboard();
+}
+
+function addMessage(text, type) {
+    const chatBox = document.getElementById("chatBox");
+
+    const msg = document.createElement("div");
+    msg.className = "message " + type;
+    msg.innerText = text;
+
+    chatBox.appendChild(msg);
+    chatBox.scrollTop = chatBox.scrollHeight;
+
+    return msg; // IMPORTANT for streaming
+}
+
+async function loadLeaderboard() {
+
+    const response = await fetch("/leaderboard");
+    const data = await response.json();
+
+    const container = document.getElementById("leaderboardList");
+    container.innerHTML = "";
+
+    data.forEach(agent => {
+        const card = document.createElement("div");
+        card.className = "agent-card";
+
+        card.innerHTML = `
+            <b>#${agent.rank} ${agent.name}</b><br>
+            <div class="meta">
+                Score: ${agent.dynamic_score.toFixed(3)} |
+                Queries: ${agent.total_queries} |
+                Avg Latency: ${agent.avg_latency.toFixed(2)}
+            </div>
+        `;
+
+        container.appendChild(card);
+    });
+}
+
+setInterval(loadLeaderboard, 5000);
+loadLeaderboard();
+
+let scoreChart;
+
+async function loadCharts() {
+
+    const response = await fetch("/leaderboard");
+    const data = await response.json();
+
+    const labels = data.map(agent => agent.name);
+    const scores = data.map(agent => agent.dynamic_score);
+    const latencies = data.map(agent => agent.avg_latency);
+
+    if (scoreChart) scoreChart.destroy();
+    if (latencyChart) latencyChart.destroy();
+
+    scoreChart = new Chart(
+        document.getElementById("scoreChart"),
+        {
+            type: "bar",
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: "Dynamic Score",
+                    data: scores
+                }]
+            }
+        }
+    );
+
+    latencyChart = new Chart(
+        document.getElementById("latencyChart"),
+        {
+            type: "bar",
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: "Average Latency (seconds)",
+                    data: latencies
+                }]
+            }
+        }
+    );
+}
+
+setInterval(loadCharts, 5000);
+loadCharts();
+
+let scoreLineChart;
+
+async function loadAdvancedAnalytics() {
+
+    const response = await fetch("/analytics");
+    const data = await response.json();
+
+    // Group by agent
+    const grouped = {};
+
+    data.forEach(entry => {
+        if (!grouped[entry.agent_name]) {
+            grouped[entry.agent_name] = [];
+        }
+        grouped[entry.agent_name].push(entry);
+    });
+
+    const datasets = [];
+    const labels = [...new Set(
+        data.map(d => new Date(d.timestamp).toLocaleTimeString())
+    )];
+
+    Object.keys(grouped).forEach(agent => {
+
+        datasets.push({
+            label: agent,
+            data: grouped[agent].map(d => d.dynamic_score),
+            tension: 0.4
+        });
+
+    });
+
+    if (scoreLineChart) scoreLineChart.destroy();
+
+    scoreLineChart = new Chart(
+        document.getElementById("scoreChart"),
+        {
+            type: "line",
+            data: {
+                labels: labels,
+                datasets: datasets
+            }
+        }
+    );
+}
+
+setInterval(loadAdvancedAnalytics, 5000);
+loadAdvancedAnalytics();
+
+let costChart;
+
+async function loadCostAnalytics() {
+
+    const response = await fetch("/analytics");
+    const data = await response.json();
+
+    const grouped = {};
+
+    data.forEach(entry => {
+        if (!grouped[entry.agent_name]) {
+            grouped[entry.agent_name] = [];
+        }
+        grouped[entry.agent_name].push(entry);
+    });
+
+    const labels = [...new Set(
+        data.map(d => new Date(d.timestamp).toLocaleTimeString())
+    )];
+
+    const datasets = [];
+
+    Object.keys(grouped).forEach(agent => {
+        datasets.push({
+            label: agent,
+            data: grouped[agent].map(d => d.avg_cost),
+            tension: 0.4
+        });
+    });
+
+    if (costChart) costChart.destroy();
+
+    costChart = new Chart(
+        document.getElementById("costChart"),
+        {
+            type: "line",
+            data: {
+                labels: labels,
+                datasets: datasets
+            }
+        }
+    );
+}
+
+setInterval(loadCostAnalytics, 5000);
+loadCostAnalytics();
+
+
+let latencyChart;
+
+async function loadLatencyAnalytics() {
+
+    const response = await fetch("/analytics");
+    const data = await response.json();
+
+    const grouped = {};
+
+    data.forEach(entry => {
+        if (!grouped[entry.agent_name]) {
+            grouped[entry.agent_name] = [];
+        }
+        grouped[entry.agent_name].push(entry);
+    });
+
+    const labels = [...new Set(
+        data.map(d => new Date(d.timestamp).toLocaleTimeString())
+    )];
+
+    const datasets = [];
+
+    Object.keys(grouped).forEach(agent => {
+        datasets.push({
+            label: agent,
+            data: grouped[agent].map(d => d.avg_latency),
+            tension: 0.4
+        });
+    });
+
+    if (latencyChart) latencyChart.destroy();
+
+    latencyChart = new Chart(
+        document.getElementById("latencyChart"),
+        {
+            type: "line",
+            data: {
+                labels: labels,
+                datasets: datasets
+            }
+        }
+    );
+}
+
+setInterval(loadLatencyAnalytics, 5000);
+loadLatencyAnalytics();
+</script>
+
+</body>
+</html>
